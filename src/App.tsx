@@ -1,6 +1,7 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useState } from 'react';
 import { PhoneFrame } from './components/PhoneFrame';
+import { RedirectIfAuthed, RequireAuth } from './components/AuthGate';
 import { AppProvider } from './context/AppContext';
 import { AddTaskScreen } from './screens/AddTaskScreen';
 import { CalendarScreen } from './screens/CalendarScreen';
@@ -62,29 +63,29 @@ export default function App() {
             {/* Screen 2: Welcome / Onboarding */}
             <Route path="/onboarding" element={<OnboardingScreen />} />
             {/* Screen 3: Login Screen */}
-            <Route path="/login" element={<LoginScreen />} />
+            <Route path="/login" element={<RedirectIfAuthed><LoginScreen /></RedirectIfAuthed>} />
             {/* Screen 4: Sign Up Screen */}
-            <Route path="/signup" element={<SignUpScreen />} />
+            <Route path="/signup" element={<RedirectIfAuthed><SignUpScreen /></RedirectIfAuthed>} />
             {/* Screen 5: Home Dashboard */}
-            <Route path="/home" element={<HomeDashboardScreen />} />
+            <Route path="/home" element={<RequireAuth><HomeDashboardScreen /></RequireAuth>} />
             {/* Screen 6: Project Overview */}
-            <Route path="/projects" element={<ProjectOverviewScreen />} />
+            <Route path="/projects" element={<RequireAuth><ProjectOverviewScreen /></RequireAuth>} />
             {/* Screen 7: Team Members */}
-            <Route path="/members" element={<TeamMembersScreen />} />
+            <Route path="/members" element={<RequireAuth><TeamMembersScreen /></RequireAuth>} />
             {/* Screen 8: Task Board */}
-            <Route path="/tasks" element={<TaskBoardScreen />} />
+            <Route path="/tasks" element={<RequireAuth><TaskBoardScreen /></RequireAuth>} />
             {/* Screen 9: Add / Edit New Task */}
-            <Route path="/tasks/new" element={<AddTaskScreen />} />
+            <Route path="/tasks/new" element={<RequireAuth><AddTaskScreen /></RequireAuth>} />
             {/* Screen 10: Task Details */}
-            <Route path="/tasks/:id" element={<TaskDetailsScreen />} />
+            <Route path="/tasks/:id" element={<RequireAuth><TaskDetailsScreen /></RequireAuth>} />
             {/* Screen 11: Notifications */}
-            <Route path="/notifications" element={<NotificationsScreen />} />
+            <Route path="/notifications" element={<RequireAuth><NotificationsScreen /></RequireAuth>} />
             {/* Screen 12: Calendar */}
-            <Route path="/calendar" element={<CalendarScreen />} />
+            <Route path="/calendar" element={<RequireAuth><CalendarScreen /></RequireAuth>} />
             {/* Screen 13: Progress & Reports */}
-            <Route path="/reports" element={<ProgressReportsScreen />} />
+            <Route path="/reports" element={<RequireAuth><ProgressReportsScreen /></RequireAuth>} />
             {/* Screen 14: Profile & Settings */}
-            <Route path="/profile" element={<ProfileSettingsScreen />} />
+            <Route path="/profile" element={<RequireAuth><ProfileSettingsScreen /></RequireAuth>} />
             {/* Fallback */}
             <Route path="*" element={<Navigate to="/home" replace />} />
           </Routes>

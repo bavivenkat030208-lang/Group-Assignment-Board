@@ -5,25 +5,33 @@ import { useApp } from '../context/AppContext';
 
 export function LoginScreen() {
   const navigate = useNavigate();
-  const { login, showToast, state } = useApp();
-  const [email, setEmail] = useState(state.user.email);
-  const [password, setPassword] = useState('••••••••••••');
+  const { login, showToast } = useApp();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!email.trim() || !email.includes('@')) {
       setError('Please enter a valid college email address.');
       return;
     }
-    if (!password.trim()) {
+    if (!password) {
       setError('Please enter your password.');
       return;
     }
     setError('');
-    login(email);
-    navigate('/home');
+    setSubmitting(true);
+    const result = await login(email, password);
+    setSubmitting(false);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    navigate('/home', { replace: true });
   };
 
   return (
@@ -73,6 +81,7 @@ export function LoginScreen() {
               <input
                 id="login-email"
                 type="email"
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="aarav.sharma@aids.edu"
@@ -95,6 +104,7 @@ export function LoginScreen() {
               <input
                 id="login-password"
                 type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
@@ -122,16 +132,21 @@ export function LoginScreen() {
           </div>
 
           {error && (
-            <p className="text-[12px] font-medium text-error bg-error-container/60 border border-error/40 rounded-[10px] px-3 py-2">
+            <p
+              role="alert"
+              className="text-[12px] font-medium text-error bg-error-container/60 border border-error/40 rounded-[10px] px-3 py-2"
+            >
               {error}
             </p>
           )}
 
           <button
             type="submit"
-            className="w-full h-[50px] rounded-[14px] bg-primary hover:bg-primary/90 active:scale-[0.99] text-on-primary font-semibold text-[15px] flex items-center justify-center gap-2 transition-all shadow-glow-primary"
+            disabled={submitting}
+            aria-busy={submitting}
+            className="w-full h-[50px] rounded-[14px] bg-primary hover:bg-primary/90 active:scale-[0.99] disabled:opacity-70 disabled:cursor-wait text-on-primary font-semibold text-[15px] flex items-center justify-center gap-2 transition-all shadow-glow-primary"
           >
-            <span>Login</span>
+            <span>{submitting ? 'Signing in...' : 'Login'}</span>
             <Icon name="login" size={19} />
           </button>
         </form>

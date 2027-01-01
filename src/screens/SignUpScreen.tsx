@@ -11,9 +11,12 @@ export function SignUpScreen() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [confirmationEmail, setConfirmationEmail] = useState('');
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!fullName.trim()) {
       setError('Please enter your full name.');
       return;
@@ -31,9 +34,49 @@ export function SignUpScreen() {
       return;
     }
     setError('');
-    signup(fullName, email);
-    navigate('/home');
+    setSubmitting(true);
+    const result = await signup(fullName, email, password);
+    setSubmitting(false);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    if (result.needsConfirmation) {
+      setConfirmationEmail(email.trim());
+      setPassword('');
+      setConfirmPassword('');
+      return;
+    }
+    navigate('/home', { replace: true });
   };
+
+  if (confirmationEmail) {
+    return (
+      <div className="flex-1 flex flex-col justify-center bg-background px-6 py-8 animate-screen-enter">
+        <div className="rounded-[24px] bg-surface-container-low border border-outline-variant/70 p-6 flex flex-col items-center text-center gap-3">
+          <span className="w-14 h-14 rounded-full bg-primary/15 text-primary flex items-center justify-center">
+            <Icon name="mark_email_read" size={28} />
+          </span>
+          <h1 className="font-display font-bold text-[24px] leading-[30px] text-on-surface text-balance">
+            Check your email
+          </h1>
+          <p className="text-[14px] leading-[21px] text-on-surface-variant text-pretty">
+            {'If '}
+            <span className="font-semibold text-on-surface">{confirmationEmail}</span>
+            {' can be registered, we sent a confirmation link to it. Open that link to activate your account, then sign in.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate('/login')}
+            className="mt-2 w-full h-[50px] rounded-[14px] bg-primary hover:bg-primary/90 text-on-primary font-semibold text-[15px] flex items-center justify-center gap-2 transition-all"
+          >
+            <span>Go to Login</span>
+            <Icon name="login" size={19} />
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex-1 flex flex-col justify-between bg-background px-5 pt-5 pb-6 overflow-y-auto no-scrollbar animate-screen-enter">
@@ -153,16 +196,21 @@ export function SignUpScreen() {
           </div>
 
           {error && (
-            <p className="text-[12px] font-medium text-error bg-error-container/60 border border-error/40 rounded-[10px] px-3 py-2">
+            <p
+              role="alert"
+              className="text-[12px] font-medium text-error bg-error-container/60 border border-error/40 rounded-[10px] px-3 py-2"
+            >
               {error}
             </p>
           )}
 
           <button
             type="submit"
-            className="mt-1 w-full h-[50px] rounded-[14px] bg-primary hover:bg-primary/90 active:scale-[0.99] text-on-primary font-semibold text-[15px] flex items-center justify-center gap-2 transition-all shadow-glow-primary"
+            disabled={submitting}
+            aria-busy={submitting}
+            className="mt-1 w-full h-[50px] rounded-[14px] bg-primary hover:bg-primary/90 active:scale-[0.99] disabled:opacity-70 disabled:cursor-wait text-on-primary font-semibold text-[15px] flex items-center justify-center gap-2 transition-all shadow-glow-primary"
           >
-            <span>Create Account</span>
+            <span>{submitting ? 'Creating account...' : 'Create Account'}</span>
             <Icon name="arrow_forward" size={19} />
           </button>
         </form>

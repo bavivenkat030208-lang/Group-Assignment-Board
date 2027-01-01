@@ -1,6 +1,49 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { AccentTone, AppState, Member, Task, TaskStatus, UserProfile } from '../types';
 import { SEED_STATE, getInitials, getShortName } from '../data/seed';
+import type { AuthError, Session } from '@supabase/supabase-js';
+import { getAuthRedirectUrl, supabase } from '../lib/supabase';
+
+export interface AuthResult {
+  error?: string;
+  needsConfirmation?: boolean;
+}
+
+const AUTH_NOT_CONFIGURED = 'Sign-in is unavailable because authentication is not configured.';
+
+function describeAuthError(error: AuthError, action: 'login' | 'signup'): string {
+  console.error(`[auth] ${action} failed`, error.code, error.status);
+  if (error.status === 429 || error.code === 'over_request_rate_limit' || error.code === 'over_email_send_rate_limit') {
+    return 'Too many attempts. Please wait a moment and try again.';
+  }
+  if (error.code === 'email_not_confirmed') {
+    return 'Please confirm your email first. Check your inbox for the confirmation link.';
+  }
+  if (error.code === 'invalid_credentials' || error.code === 'user_not_found') {
+    return 'Invalid email or password.';
+  }
+  if (error.code === 'weak_password') {
+    return 'That password is too weak. Use at least 6 characters with a mix of letters and numbers.';
+  }
+  if (error.code === 'email_address_invalid') {
+    return 'Please enter a valid email address.';
+  }
+  if (error.code === 'signup_disabled' || error.code === 'email_provider_disabled') {
+    return 'New sign-ups are currently disabled.';
+  }
+  return action === 'login'
+    ? 'Something went wrong while signing in. Please try again.'
+    : 'Something went wrong while creating your account. Please try again.';
+}
+
+function isAuthCallbackUrl() {
+  const params = new URLSearchParams(window.location.search);
+  return (
+    window.location.pathname.startsWith('/auth/callback') ||
+    params.has('code') ||
+    params.has('error_description')
+  );
+}
 
 const STORAGE_KEY = 'teamtask_app_state_v24';
 
@@ -14,9 +57,11 @@ interface AppContextValue {
   state: AppState;
   toast: ToastMessage | null;
   showToast: (text: string, tone?: ToastMessage['tone']) => void;
-  login: (email: string) => void;
-  signup: (name: string, email: string) => void;
-  logout: () => void;
+  session: Session | null;
+  authReady: boolean;
+  login: (email: string, password: string) => Promise<AuthResult>;
+  signup: (name: string, email: string, password: string) => Promise<AuthResult>;
+  logout: () => Promise<void>;
   toggleTheme: () => void;
   toggleNotifications: () => void;
   setActiveProject: (projectId: string) => void;
@@ -51,6 +96,61 @@ function loadState(): AppState {
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>(loadState);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+
+  useEffect(() => {
+    if (!supabase) {
+      setAuthReady(true);
+      return;
+    }
+
+    const applySession = (next: Session | null) => {
+      setSession(next);
+      setState((prev) => {
+        if (!next) return { ...prev, isAuthenticated: false };
+        const authUser = next.user;
+        const metaName = typeof authUser.user_metadata?.full_name === 'string'
+          ? authUser.user_metadata.full_name.trim()
+          : '';
+        const name = metaName || prev.user.name;
+        return {
+          ...prev,
+          isAuthenticated: true,
+          user: {
+            ...prev.user,
+            name,
+            email: authUser.email ?? prev.user.email,
+            initials: getInitials(name),
+          },
+        };
+      });
+    };
+
+    let active = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      applySession(data.session);
+      setAuthReady(true);
+      if (isAuthCallbackUrl()) {
+        // Drop the one-time code from the URL and land on the hash route.
+        window.location.replace(`${window.location.origin}/#/${data.session ? 'home' : 'login'}`);
+      }
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((event, next) => {
+      if (event === 'TOKEN_REFRESHED') {
+        setSession(next);
+        return;
+      }
+      applySession(next);
+    });
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -83,40 +183,55 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setToast({ id: Date.now(), text, tone });
   };
 
-  const login = (email: string) => {
-    const trimmed = email.trim();
-    setState((prev) => ({
-      ...prev,
-      isAuthenticated: true,
-      user: trimmed
-        ? {
-            ...prev.user,
-            email: trimmed,
-          }
-        : prev.user,
-    }));
+  const login = async (email: string, password: string): Promise<AuthResult> => {
+    if (!supabase) return { error: AUTH_NOT_CONFIGURED };
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (error) return { error: describeAuthError(error, 'login') };
+    } catch (err) {
+      console.error('[auth] login request failed', err);
+      return { error: 'Could not reach the sign-in service. Check your connection and try again.' };
+    }
     showToast('Welcome back to TeamTask!', 'primary');
+    return {};
   };
 
-  const signup = (name: string, email: string) => {
-    const cleanName = name.trim() || 'Student User';
-    const cleanEmail = email.trim() || 'student@aids.edu';
-    const initials = getInitials(cleanName);
-    setState((prev) => ({
-      ...prev,
-      isAuthenticated: true,
-      user: {
-        ...prev.user,
-        name: cleanName,
-        email: cleanEmail,
-        initials,
-      },
-    }));
+  const signup = async (name: string, email: string, password: string): Promise<AuthResult> => {
+    if (!supabase) return { error: AUTH_NOT_CONFIGURED };
+    const cleanName = name.trim();
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          emailRedirectTo: getAuthRedirectUrl(),
+          data: { full_name: cleanName },
+        },
+      });
+      if (error) {
+        if (error.code === 'user_already_exists' || error.code === 'email_exists') {
+          return { needsConfirmation: true };
+        }
+        return { error: describeAuthError(error, 'signup') };
+      }
+      if (!data.session) return { needsConfirmation: true };
+    } catch (err) {
+      console.error('[auth] signup request failed', err);
+      return { error: 'Could not reach the sign-up service. Check your connection and try again.' };
+    }
     showToast(`Account created for ${cleanName}`, 'primary');
+    return {};
   };
 
-  const logout = () => {
-    setState((prev) => ({ ...prev, isAuthenticated: false }));
+  const logout = async () => {
+    if (supabase) {
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        console.error('[auth] sign out failed', error.code);
+        showToast('Could not sign out. Please try again.', 'error');
+        return;
+      }
+    }
     showToast('Signed out successfully', 'secondary');
   };
 
@@ -321,6 +436,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   const updateProfile = (patch: Partial<UserProfile>) => {
+    if (supabase && session && patch.name && patch.name !== state.user.name) {
+      supabase.auth.updateUser({ data: { full_name: patch.name } }).then(({ error }) => {
+        if (error) {
+          console.error('[auth] profile name sync failed', error.code);
+          showToast('Name saved on this device but not synced to your account', 'error');
+        }
+      });
+    }
     setState((prev) => {
       const nextName = patch.name ?? prev.user.name;
       return {
@@ -347,6 +470,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         state,
         toast,
         showToast,
+        session,
+        authReady,
         login,
         signup,
         logout,
