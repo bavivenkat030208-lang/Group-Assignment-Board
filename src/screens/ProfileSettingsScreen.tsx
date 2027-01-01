@@ -19,7 +19,6 @@ export function ProfileSettingsScreen() {
     e.preventDefault();
     updateProfile({
       name: editName.trim() || state.user.name,
-      email: editEmail.trim() || state.user.email,
       roleBadge: editRole.trim() || state.user.roleBadge,
     });
     setShowEditModal(false);
@@ -177,9 +176,9 @@ export function ProfileSettingsScreen() {
         {/* Bottom Logout Button */}
         <button
           type="button"
-          onClick={() => {
-            logout();
-            navigate('/login');
+          onClick={async () => {
+            await logout();
+            navigate('/login', { replace: true });
           }}
           className="mt-8 w-full h-[50px] rounded-[16px] bg-error-container/80 hover:bg-error-container border border-error/60 text-error font-semibold text-[14.5px] flex items-center justify-center gap-2 transition-colors"
         >
@@ -231,12 +230,15 @@ export function ProfileSettingsScreen() {
                 Email
               </label>
               <input
-                type="email"
-                required
-                value={editEmail}
-                onChange={(e) => setEditEmail(e.target.value)}
-                className="w-full h-[46px] px-3.5 rounded-[12px] bg-background border border-outline-variant/80 text-[14px] text-on-surface focus:outline-none focus:border-primary"
-              />
+                  type="email"
+                  readOnly
+                  aria-describedby="profile-email-hint"
+                  value={editEmail}
+                  className="w-full h-[46px] px-3.5 rounded-[12px] bg-surface-container border border-outline-variant/80 text-[14px] text-on-surface-variant focus:outline-none cursor-not-allowed"
+                />
+                <p id="profile-email-hint" className="mt-1 text-[11.5px] text-on-surface-variant">
+                  This is your sign-in email and can&apos;t be changed here.
+                </p>
             </div>
 
             <div>
